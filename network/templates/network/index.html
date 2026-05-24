@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Market Ripple</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #000010; overflow: hidden; font-family: Arial, sans-serif; }
+        #graph { width: 100vw; height: 100vh; }
+        #sidebar {
+            position: fixed;
+            top: 0; right: 0;
+            width: 280px;
+            height: 100vh;
+            background: rgba(0, 0, 20, 0.95);
+            border-left: 1px solid #00aaff44;
+            padding: 24px 16px;
+            color: white;
+            z-index: 10;
+            overflow-y: auto;
+        }
+        #sidebar h2 { color: #00aaff; margin-bottom: 4px; }
+        #sidebar p { color: #aaa; font-size: 13px; margin-bottom: 20px; }
+        select, input[type=number] {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 12px;
+            background: #000030;
+            color: white;
+            border: 1px solid #00aaff66;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #cc0000;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { background: #ff0000; }
+        #results { margin-top: 20px; font-size: 13px; }
+        #results h3 { color: #00aaff; margin-bottom: 8px; }
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px solid #ffffff11;
+        }
+        .negative { color: #ff4444; }
+        .positive { color: #44ff44; }
+    </style>
+</head>
+<body>
+
+<div id="graph"></div>
+
+<div id="sidebar">
+    <h2>⚡ Market Ripple</h2>
+    <p>Simulate a market shock and see how it ripples through the network.</p>
+
+    <div style="margin-bottom:20px;">
+        <h3 style="color:#00aaff; margin-bottom:8px;">Legend</h3>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <div style="width:12px; height:12px; border-radius:50%; background:#00aaff;"></div>
+                <span style="font-size:13px;">Tech (AAPL, MSFT, NVDA)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <div style="width:12px; height:12px; border-radius:50%; background:#aa00ff;"></div>
+                <span style="font-size:13px;">Crypto (BTC, ETH, SOL)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <div style="width:12px; height:12px; border-radius:50%; background:#ffaa00;"></div>
+                <span style="font-size:13px;">Commodities (Gold, Oil)</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <div style="width:12px; height:12px; border-radius:50%; background:#00ffaa;"></div>
+                <span style="font-size:13px;">Index (S&P 500, Dow)</span>
+            </div>
+        </div>
+    </div>
+
+    <label>Select Asset</label>
+    <select id="ticker">
+        <option value="BTC-USD">Bitcoin (BTC)</option>
+        <option value="ETH-USD">Ethereum (ETH)</option>
+        <option value="AAPL">Apple (AAPL)</option>
+        <option value="NVDA">NVDA</option>
+        <option value="GOOGL">Google (GOOGL)</option>
+        <option value="MSFT">Microsoft (MSFT)</option>
+        <option value="META">Meta (META)</option>
+        <option value="GC=F">Gold</option>
+        <option value="CL=F">Oil</option>
+    </select>
+
+    <label>Drop Percentage (%)</label>
+    <input type="number" id="drop" value="10" min="1" max="100" />
+
+    <button onclick="applyShock()">💥 Apply Shock</button>
+
+    <div id="results"></div>
+    <div id="ai-analysis" style="margin-top:20px; font-size:13px; color:#ffffff; line-height:1.6;"></div>
+</div>
+
+<script src="https://unpkg.com/3d-force-graph"></script>
+<script src="https://unpkg.com/d3"></script>
+<script>
+    let Graph;
+
+    fetch('/api/graph/')
+        .then(res => res.json())
+        .then(data => {
+            Graph = ForceGraph3D()
+                (document.getElementById('graph'))
+                .graphData(data)
+                .nodeLabel('id')
+                .onNodeClick(node => {
+                    const distance = 150;
+                    const distRatio = 1 + distance / Math.hypot(node.x, node.y, node.z);
+                    Graph.cameraPosition(
+                        { x: node.x * distRatio, y: node.y * distRatio, z: node.z * distRatio },
+                        node,
+                        2000
+                    );
+                })
+                .nodeColor(node => {
+                    if (node.sector === 'Tech') return '#00aaff';
+                    if (node.sector === 'Crypto') return '#aa00ff';
+                    if (node.sector === 'Commodities') return '#ffaa00';
+                    if (node.sector === 'Index') return '#00ffaa';
+                    return '#ffffff';
+                })
+                .linkWidth(link => Math.abs(link.value) * 3)
+                .linkColor(link => link.value > 0 ? '#00aaff' : '#ff4444')
+                .linkDirectionalParticles(3)
+                .linkDirectionalParticleSpeed(link => Math.abs(link.value) * 0.01)
+                .linkDirectionalParticleWidth(2)
+                .d3Force('charge', d3.forceManyBody().strength(-120))
+                .d3Force('link', d3.forceLink().distance(link => {
+                    const correlation = Math.abs(link.value);
+                    return (1 - correlation) * 200;
+                }));
+        });
+
+    function applyShock() {
+        const ticker = document.getElementById('ticker').value;
+        const drop = document.getElementById('drop').value;
+
+        fetch(`/api/shock/?ticker=${ticker}&drop=${drop}`)
+            .then(res => res.json())
+            .then(data => {
+                const ripples = data.ripple_effects;
+
+                const resultsDiv = document.getElementById('results');
+                resultsDiv.innerHTML = '<h3>Ripple Effects</h3>';
+
+                Object.entries(ripples)
+                    .sort((a, b) => a[1] - b[1])
+                    .forEach(([asset, change]) => {
+                        const cls = change < 0 ? 'negative' : 'positive';
+                        const sign = change > 0 ? '+' : '';
+                        resultsDiv.innerHTML += `
+                            <div class="result-row">
+                                <span>${asset}</span>
+                                <span class="${cls}">${sign}${change}%</span>
+                            </div>`;
+                    });
+
+                Graph.nodeColor(node => {
+                    const change = ripples[node.id];
+                    if (!change) return '#ffffff';
+                    const intensity = Math.abs(change) / drop;
+                    if (intensity > 0.5) return '#ff0000';
+                    if (intensity > 0.2) return '#ff6600';
+                    return '#ffaa00';
+                });
+
+                const ripplesText = Object.entries(ripples)
+                    .map(([asset, change]) => `${asset}: ${change}%`)
+                    .join(', ');
+
+                const aiBox = document.getElementById('ai-analysis');
+                aiBox.innerHTML = 'Analysing systemic risk...';
+
+                fetch(`/api/ai-analysis/?ticker=${ticker}&drop=${drop}&ripples=${encodeURIComponent(ripplesText)}`)
+                    .then(res => res.json())
+                    .then(ai => {
+                        aiBox.innerHTML = ai.analysis;
+                    });
+            });
+    }
+</script>
+
+</body>
+</html>
